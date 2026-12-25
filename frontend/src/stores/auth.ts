@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+
 
 export type Role = 'CUSTOMER' | 'SUPPORT_AGENT' | 'SUPPORT_MANAGER' | 'ADMIN';
 export interface User {
@@ -15,26 +15,26 @@ export interface User {
 
 interface AuthState {
   accessToken: string | null;
-  refreshToken: string | null;
   user: User | null;
-  setSession: (access: string, refresh: string, user?: User | null) => void;
+  setSession: (access: string) => void;
   setUser: (u: User) => void;
   logout: () => void;
 }
 
-export const useAuth = create<AuthState>()(
-  persist(
-    (set) => ({
-      accessToken: null,
-      refreshToken: null,
-      user: null,
-      setSession: (accessToken, refreshToken, user) => set((s) => ({ accessToken, refreshToken, user: user ?? s.user })),
-      setUser: (user) => set({ user }),
-      logout: () => set({ accessToken: null, refreshToken: null, user: null }),
-    }),
-    { name: 'supportflow-auth' },
-  ),
-);
+// Discard persisted credentials from earlier releases. Access tokens now live in memory.
+try {
+  window.localStorage?.removeItem('supportflow-auth');
+} catch {
+  // Browser storage may be disabled. Sessions do not depend on it.
+}
+
+export const useAuth = create<AuthState>()((set) => ({
+  accessToken: null,
+  user: null,
+  setSession: (accessToken) => set({ accessToken }),
+  setUser: (user) => set({ user }),
+  logout: () => set({ accessToken: null, user: null }),
+}));
 
 export const isStaff = (r?: Role) => r === 'SUPPORT_AGENT' || r === 'SUPPORT_MANAGER' || r === 'ADMIN';
 export const isManager = (r?: Role) => r === 'SUPPORT_MANAGER' || r === 'ADMIN';

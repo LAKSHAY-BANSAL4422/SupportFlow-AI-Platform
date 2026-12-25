@@ -1,11 +1,13 @@
 # Demo guide
 
-A 7–10 minute walkthrough. Part 1 works with no credentials (sample data, deterministic mode). Part 2 needs
+A 7–10 minute walkthrough. Part 1 works without provider credentials (sample data, deterministic mode). Part 2 needs
 PayPal Sandbox credentials and shows real money movement in the Sandbox.
 
 Start fresh: `scripts/reset-demo.sh` (or `scripts/reset-demo.sh docker`). Order numbers below are from the seed.
 
-## Part 1: no credentials needed
+After seeding, [enroll each demo staff account](ENVIRONMENT_SETUP.md#staff-authenticator-setup) you will use. Sign in with the credentials in the README and the current authenticator code. Customer logins need only their email and password.
+
+## Part 1: no provider credentials needed
 
 ### 1. The customer asks about an order (1 min)
 Log in as **Customer** (Priya) or Arjun (`arjun@customer.demo` / `Customer@123`). Open **AI support chat**:

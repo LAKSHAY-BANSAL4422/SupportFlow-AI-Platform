@@ -16,6 +16,7 @@ from app.api.routes import auth, customer, manager, paypal, platform, studio_ai
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.errors import AppError
+from app.core.mfa import encryption_key
 from app.core.rate_limit import api_limit
 from app.integrations.paypal.client import close_paypal_client
 
@@ -28,6 +29,10 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     s = get_settings()
     if s.environment == "production" and (s.jwt_secret.startswith("change-me") or len(s.jwt_secret) < 32):
         raise RuntimeError("JWT_SECRET must be set to a long random value in production")
+    if s.environment == "production":
+        encryption_key()
+        if "*" in s.cors_origin_list:
+            raise RuntimeError("Configure explicit CORS origins in production")
     log.info("starting SupportFlow AI env=%s paypal_configured=%s llm=%s", s.environment, s.paypal_configured, s.llm_provider)
     yield
     close_paypal_client()
@@ -40,7 +45,7 @@ app.add_middleware(
     allow_origins=settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-SupportFlow-CSRF"],
 )
 
 

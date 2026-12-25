@@ -17,11 +17,12 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, utcnow
 from app.core.errors import Forbidden, Unauthorized
-from app.core.security import decode_token
+from app.core.security import account_allowed, decode_access_token
 from app.models import Customer, User
 from app.models.enums import MANAGER_ROLES, STAFF_ROLES, Role
+from app.models.tenancy import AuthSession
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -50,20 +51,29 @@ class Principal:
         return self.role in MANAGER_ROLES
 
 
+def access_ids(creds: HTTPAuthorizationCredentials | None) -> tuple[uuid.UUID, uuid.UUID]:
+    if creds is None or creds.scheme.lower() != "bearer":
+        raise Unauthorized("Missing bearer token")
+    try:
+        payload = decode_access_token(creds.credentials)
+        session_id = uuid.UUID(payload["sid"])
+        user_id = uuid.UUID(payload["sub"])
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError, AttributeError) as exc:
+        raise Unauthorized("Invalid or expired token") from exc
+    return user_id, session_id
+
+
 def get_principal(
     request: Request,
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
 ) -> Principal:
-    if creds is None or creds.scheme.lower() != "bearer":
-        raise Unauthorized("Missing bearer token")
-    try:
-        payload = decode_token(creds.credentials, "access")
-        user_id = uuid.UUID(payload["sub"])
-    except (jwt.PyJWTError, KeyError, ValueError) as exc:
-        raise Unauthorized("Invalid or expired token") from exc
+    user_id, session_id = access_ids(creds)
     user = db.get(User, user_id)
-    if user is None or not user.is_active:
+    session = db.get(AuthSession, session_id)
+    if session is None or session.user_id != user_id or session.expires_at <= utcnow():
+        raise Unauthorized("Session expired")
+    if user is None or not account_allowed(user) or user.role.value != session.role:
         raise Unauthorized("User not found or inactive")
     customer_id = None
     if user.role == Role.CUSTOMER:

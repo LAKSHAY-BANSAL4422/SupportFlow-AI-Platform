@@ -25,12 +25,12 @@ Managers get an operations console, a read-only AI copilot and AG Studio dashboa
 | PayPal | Orders v2 create / get / capture, Payments v2 refund / get refund / get capture via the APIMatic-generated Python SDK; webhooks verified with PayPal's verify-webhook-signature API |
 | Analytics | AG Studio (`/manager/analytics`) with Financial, Support, AI Ops and Risk default pages, saved layouts, SupportFlow theme, and the AG Studio AI agent through a backend LLM proxy |
 | Knowledge (RAG) | PDF / DOCX / Markdown / text upload, chunking, pgvector embeddings, versioned documents, citations |
-| Security | JWT access + refresh, bcrypt, RBAC (customer / agent / manager / admin), tenant isolation on every query, rate limiting (Redis), audit log, no secrets in the browser |
+| Security | JWT access, revocable refresh cookies, staff TOTP, bcrypt, RBAC (customer / agent / manager / admin), tenant isolation on every query, rate limiting (Redis), audit log, no secrets in the browser |
 
 ## Quick start (Docker)
 
 ```bash
-cp .env.example .env              # optional: add PayPal Sandbox + LLM keys
+cp .env.example .env              # set MFA_ENCRYPTION_KEY for staff access
 docker compose up -d --build
 docker compose run --rm seed      # labelled sample data, once
 open http://localhost:8080
@@ -46,7 +46,7 @@ Demo accounts (all sample data):
 | Admin | `admin@supportflow.demo` | `Demo@12345` |
 | Second tenant (isolation demo) | `manager@contoso.demo` | `Demo@12345` |
 
-The login page has one-click buttons for these. Local development without Docker is in
+Staff accounts require [authenticator enrollment](docs/ENVIRONMENT_SETUP.md#staff-authenticator-setup) before login, including demo staff. The Vite dev server provides demo shortcuts. Production blocks all `.demo` accounts and seeding. Local development without Docker is in
 [docs/ENVIRONMENT_SETUP.md](docs/ENVIRONMENT_SETUP.md).
 
 ## What needs your credentials
@@ -64,7 +64,7 @@ captures and refunds (thresholds become $50 / $250).
 ## Tests
 
 ```bash
-scripts/test.sh     # ruff, mypy, 61 backend tests (Postgres), tsc, 14 frontend tests
+scripts/test.sh     # ruff, mypy, 77 backend tests (Postgres), tsc, 20 frontend tests
 ```
 
 Backend tests run against a real PostgreSQL test database and stub only the PayPal HTTP transport, so the real

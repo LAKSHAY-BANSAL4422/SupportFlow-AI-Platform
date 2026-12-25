@@ -7,7 +7,7 @@ or the Docker stack started from scratch.
 
 | Area | How it was verified |
 | --- | --- |
-| Auth, JWT refresh, RBAC for 4 roles | backend tests (`test_auth_rbac.py`); browser logins for every demo account |
+| Auth, cookie rotation, logout, staff TOTP, RBAC for 4 roles | `test_auth_rbac.py`, `test_auth_sessions.py`, `auth.test.ts` |
 | Tenant and customer isolation | backend tests (`test_tenant_isolation.py`), second-tenant login |
 | Policy engine (operators, priorities, missing facts, versions, dry run) | `test_policy_engine.py`, Policies page |
 | Execution engine: auto, approval, reject, escalate, duplicate key, over-refundable, partial, state machine | `test_refund_execution.py` |
@@ -16,11 +16,11 @@ or the Docker stack started from scratch.
 | Support graph and copilot in deterministic mode | `test_agents.py`; chat and copilot in the browser |
 | Knowledge upload, versioning, retrieval, citations | `test_platform.py`; chat citations |
 | AG Studio: 4 default pages render, edit / save / load layouts | browser run (dev server and Docker build) |
-| Honest action cards, AG Studio adapter error handling | frontend tests (14) |
+| Honest action cards, AG Studio adapter error handling | frontend component and adapter tests |
 | Docker Compose: build, migrate, seed, login, analytics | full stack started from clean volumes |
 | Lint and types | ruff, mypy (backend); `tsc --noEmit` (frontend) |
 
-Totals: **61 backend tests, 14 frontend tests, all passing.**
+Totals: **77 backend tests, 20 frontend tests, all passing.**
 
 ## Built but not verified against the live service
 
@@ -45,7 +45,7 @@ Recommended first check once keys are in: Part 2 of [DEMO_GUIDE.md](DEMO_GUIDE.m
   words, not meaning. It is labelled in the knowledge base.
 - **Deterministic mode** replies are templated. They are accurate but less natural than LLM replies.
 - **Notifications** are in-app only (bell and lists). No email or SMS delivery.
-- **Tokens** live in `localStorage` with 30-minute access tokens; there is no server-side revocation list or staff MFA.
+- Staff authenticator recovery requires an operator. See [setup](ENVIRONMENT_SETUP.md#staff-authenticator-setup).
 - **Sample data** cannot be refunded through PayPal by design; demo real refunds with a Sandbox-paid order.
 - **AG Studio bundle** is about 6.7 MB, lazy-loaded only on the Analytics route.
 - **Reconciler** is a simple polling loop (one process). It is safe to run more than one because reconciliation is

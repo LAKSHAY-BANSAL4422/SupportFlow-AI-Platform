@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, ForeignKey, String, UniqueConstraint, Uuid
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, String, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base, TimestampMixin
@@ -29,6 +30,8 @@ class User(TimestampMixin, Base):
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[Role] = mapped_column(enum_col(Role), nullable=False, index=True)
+    mfa_secret: Mapped[str | None] = mapped_column(String(256))
+    mfa_last_step: Mapped[int | None] = mapped_column(BigInteger)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     business: Mapped[Business] = relationship()
@@ -48,3 +51,14 @@ class Customer(TimestampMixin, Base):
     segment: Mapped[str] = mapped_column(String(40), default="standard", nullable=False)
 
     user: Mapped[User | None] = relationship(back_populates="customer")
+
+
+class AuthSession(Base):
+    """One login per device. Only the current refresh token's digest is retained."""
+
+    __tablename__ = "auth_sessions"
+    id: Mapped[uuid.UUID] = uuid_pk()
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(40))
+    refresh_digest: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

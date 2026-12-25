@@ -18,7 +18,8 @@ def walk(routes):
         elif hasattr(r, "original_router"): yield from walk(r.original_router.routes)
 print("# API reference\n")
 print("Generated from the running FastAPI app (interactive docs at `http://localhost:8000/docs`, schema at `/openapi.json`). Regenerate with `cd backend && .venv/bin/python ../scripts/gen_api_reference.py > ../docs/API_REFERENCE.md`.\n")
-print("- Auth: `Authorization: Bearer <access token>` from `POST /api/auth/login` (refresh with `POST /api/auth/refresh`).")
+print("- Send `Authorization: Bearer <access token>` on protected requests. All auth POSTs require `X-SupportFlow-CSRF: 1` and a cookie jar. Browser origins must be in `CORS_ORIGINS`.")
+print("- Login and registration set an HttpOnly cookie. POST to `/api/auth/refresh` without a body to rotate it, or `/api/auth/logout` to revoke the session.")
 print("- Tenant isolation: every staff route is scoped to the caller's business; customers only see their own records.")
 print("- Errors: `{\"error\": {\"code\": str, \"message\": str, \"details\": any}}` with a matching HTTP status.")
 print("- Access levels: **customer**; **staff** = support agent, manager or admin; **manager** = manager or admin; **admin**; **public**.\n")
@@ -28,6 +29,7 @@ for r in walk(app.routes):
     lv = access(r.dependant)
     lv = [x for x in lv if x != "signed-in user"] or lv
     a = lv[0] if lv else ("public, PayPal signature verified" if "webhook" in r.path else "public")
+    if r.path == "/api/auth/refresh": a = "refresh cookie"
     doc = " ".join((r.description or "").strip().split("\n")[0:1])
     for m in sorted(r.methods - {"HEAD"}):
         groups.setdefault(tag, []).append((r.path, m, a, doc.replace("|", "\\|")))

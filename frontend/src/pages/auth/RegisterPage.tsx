@@ -8,7 +8,8 @@ import { Field, Input } from '@/components/ui/input';
 import { Notice } from '@/components/ui/misc';
 import { Logo } from '@/components/layout/AppShell';
 import { errorMessage, post } from '@/lib/api';
-import { homeFor, signIn } from '@/lib/session';
+import { homeFor, loadMe } from '@/lib/session';
+import { useAuth } from '@/stores/auth';
 
 const schema = z.object({
   full_name: z.string().min(2, 'Enter your name'),
@@ -24,8 +25,9 @@ export default function RegisterPage() {
   const onSubmit = async (f: Form) => {
     setError(null);
     try {
-      await post('/api/auth/register', f);
-      const u = await signIn(f.email, f.password);
+      const t = await post<{ access_token: string }>('/api/auth/register', f);
+      useAuth.getState().setSession(t.access_token);
+      const u = await loadMe();
       nav(homeFor(u), { replace: true });
     } catch (e) {
       setError(errorMessage(e));

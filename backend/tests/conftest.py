@@ -14,8 +14,15 @@ from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
+import pyotp
+from cryptography.fernet import Fernet
+
+STAFF_KEYS = {email: pyotp.random_base32() for email in ("agent@supportflow.demo", "manager@supportflow.demo", "manager@contoso.demo", "admin@supportflow.demo")}
+CSRF = {"X-SupportFlow-CSRF": "1"}
+
 os.environ.update(
     ENVIRONMENT="test",
+    MFA_ENCRYPTION_KEY=Fernet.generate_key().decode(),
     DATABASE_URL=os.environ.get("TEST_DATABASE_URL", "postgresql+psycopg://supportflow:supportflow@localhost:5432/supportflow_test"),
     LLM_PROVIDER="none",
     OPENAI_API_KEY="",
@@ -44,6 +51,15 @@ def database() -> Iterator[None]:
 
     reset_db()
     seed()
+    from sqlalchemy import select
+
+    from app.core.database import SessionLocal
+    from app.core.mfa import encryption_key
+    from app.models import User
+
+    with SessionLocal.begin() as session:
+        for user in session.scalars(select(User).where(User.email.in_(STAFF_KEYS))):
+            user.mfa_secret = encryption_key().encrypt(STAFF_KEYS[user.email].encode()).decode()
     os.chdir(cwd)
     yield
 
@@ -74,11 +90,14 @@ def db():  # type: ignore[no-untyped-def]
 def client() -> TestClient:
     from app.main import app
 
-    return TestClient(app)
+    return TestClient(app, headers=CSRF)
 
 
 def login(client: TestClient, email: str, password: str) -> dict[str, str]:
-    r = client.post("/api/auth/login", json={"email": email, "password": password})
+    payload = {"email": email, "password": password}
+    if email in STAFF_KEYS:
+        payload["otp"] = pyotp.TOTP(STAFF_KEYS[email]).now()
+    r = client.post("/api/auth/login", json=payload)
     assert r.status_code == 200, r.text
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 

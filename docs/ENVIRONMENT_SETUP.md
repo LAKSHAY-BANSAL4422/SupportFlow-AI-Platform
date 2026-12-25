@@ -5,7 +5,7 @@
 Requirements: Docker with Compose v2.
 
 ```bash
-cp .env.example .env               # fill in what you have; blanks are fine
+cp .env.example .env               # configure the staff MFA key before starting
 docker compose up -d --build       # db (pgvector), redis, backend, reconciler, frontend
 docker compose run --rm seed       # labelled sample data (run once)
 ```
@@ -15,6 +15,12 @@ docker compose run --rm seed       # labelled sample data (run once)
 - Change host ports with `WEB_PORT=… BACKEND_PORT=… docker compose up -d`.
 - Re-seed from scratch: `scripts/reset-demo.sh docker`.
 - After changing `VITE_AG_LICENSE_KEY`, rebuild the frontend: `docker compose build frontend && docker compose up -d frontend`.
+
+If the checkout lacks the PayPal wheel referenced by the lockfile, build it before running Compose or local setup. From the repository root, use the SDK revision pinned in `backend/pyproject.toml`.
+
+```bash
+python -m pip wheel --no-deps --wheel-dir backend/vendor "git+https://github.com/context-plugins/paypal-python-sdk.git@143e57f2a3729d7df3727386b8c9ddf023d9a5df"
+```
 
 The backend container runs `alembic upgrade head` on start. The `reconciler` service re-checks refunds whose PayPal
 outcome is unknown every 2 minutes (`RECONCILE_INTERVAL_SECONDS`). The PayPal SDK is installed from the vendored
@@ -35,7 +41,23 @@ scripts/dev.sh                     # migrate, seed, API on :8000, web on :5173
 
 Vite proxies `/api` and `/health` to `http://localhost:8000` (override with `VITE_PROXY_TARGET`).
 
-### Tests
+## Staff authenticator setup
+
+1. Generate a separate Fernet key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` in an environment with the backend dependencies. Store it as `MFA_ENCRYPTION_KEY` in the backend secret store or local `.env`. Back it up securely. Keep it stable across restarts and instances.
+2. Set `CORS_ORIGINS` to the exact browser origins, including ports. Use HTTPS and `ENVIRONMENT=production` in production. Use a separate random `JWT_SECRET`. The strict cookie requires a same-site deployment.
+3. Run `alembic upgrade head` from `backend/` before switching to the new API and UI. Compose runs migrations at startup. Legacy tokens stop working and users must sign in again.
+4. For each existing staff account, verify the person's identity and run the enrollment command in a private, unrecorded terminal. Use the actual staff email. The example is for a seeded development account.
+
+```bash
+# From the repository root with Compose
+docker compose exec backend python -m app.enroll_mfa manager@supportflow.demo
+# Or from backend/ with the local environment activated
+python -m app.enroll_mfa manager@supportflow.demo
+```
+
+Enter the displayed setup key into the staff member's authenticator as a time-based account. Confirm with the current six-digit code. Wait for the next code before logging in. Repeat after a demo reset. For recovery, verify identity first and rerun with `--reset`. Successful replacement invalidates all sessions for that user. There is no password-only fallback.
+
+## Tests
 
 ```bash
 createdb -O supportflow supportflow_test
@@ -51,6 +73,7 @@ only the PayPal HTTP transport.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `ENVIRONMENT` | `development` | `production` enforces a strong `JWT_SECRET` |
+| `MFA_ENCRYPTION_KEY` | empty | Independent Fernet key for staff enrollment and login. Required at production startup. |
 | `JWT_SECRET` | placeholder | HMAC key for tokens. Generate: `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
 | `DATABASE_URL` | local Postgres | SQLAlchemy URL (`postgresql+psycopg://…`) |
 | `REDIS_URL` | `redis://localhost:6379/0` | Rate limiting |

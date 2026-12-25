@@ -194,7 +194,13 @@ Each order can be captured only once. If you see two charges, contact support wi
 ]
 
 
+def _require_demo_environment() -> None:
+    if get_settings().environment == "production":
+        raise RuntimeError("Demo seeding and database reset are disabled in production")
+
+
 def reset_db() -> None:
+    _require_demo_environment()
     with engine.begin() as conn:
         conn.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public;"))
     from alembic import command
@@ -205,6 +211,7 @@ def reset_db() -> None:
 
 
 def seed() -> None:
+    _require_demo_environment()
     s = get_settings()
     currency = s.demo_currency.upper()
     scale = Decimal("1") if currency == "INR" else Decimal("0.05")

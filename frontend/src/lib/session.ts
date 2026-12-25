@@ -10,9 +10,9 @@ export async function loadMe(): Promise<User> {
   return user;
 }
 
-export async function signIn(email: string, password: string): Promise<User> {
-  const t = await post<{ access_token: string; refresh_token: string }>('/api/auth/login', { email, password });
-  useAuth.getState().setSession(t.access_token, t.refresh_token);
+export async function signIn(email: string, password: string, otp?: string): Promise<User> {
+  const t = await post<{ access_token: string }>('/api/auth/login', { email, password, otp });
+  useAuth.getState().setSession(t.access_token);
   return loadMe();
 }
 

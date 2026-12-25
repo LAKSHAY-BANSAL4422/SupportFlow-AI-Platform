@@ -4,7 +4,8 @@ import { Bell, LogOut, Menu, Sparkles, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/stores/auth';
 import { useApi } from '@/lib/queries';
-import { post } from '@/lib/api';
+import { toast } from 'sonner';
+import { endSession, post } from '@/lib/api';
 import type { Notification } from '@/lib/types';
 import { ago, cn, humanize } from '@/lib/utils';
 
@@ -78,14 +79,16 @@ function Notifications() {
 }
 
 export function AppShell({ nav, children, area }: { nav: { section?: string; items: NavItem[] }[]; children: ReactNode; area: string }) {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
-  const qc = useQueryClient();
   const [mobile, setMobile] = useState(false);
-  const signOut = () => {
-    logout();
-    qc.clear();
-    navigate('/login');
+  const signOut = async () => {
+    try {
+      await endSession();
+      navigate('/login');
+    } catch {
+      toast.error('Sign out failed. Check your connection and try again.');
+    }
   };
   const sidebar = (
     <div className="flex h-full flex-col">

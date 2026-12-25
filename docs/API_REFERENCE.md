@@ -2,7 +2,8 @@
 
 Generated from the running FastAPI app (interactive docs at `http://localhost:8000/docs`, schema at `/openapi.json`). Regenerate with `cd backend && .venv/bin/python ../scripts/gen_api_reference.py > ../docs/API_REFERENCE.md`.
 
-- Auth: `Authorization: Bearer <access token>` from `POST /api/auth/login` (refresh with `POST /api/auth/refresh`).
+- Send `Authorization: Bearer <access token>` on protected requests. All auth POSTs require `X-SupportFlow-CSRF: 1` and a cookie jar. Browser origins must be in `CORS_ORIGINS`.
+- Login and registration set an HttpOnly cookie. POST to `/api/auth/refresh` without a body to rotate it, or `/api/auth/logout` to revoke the session.
 - Tenant isolation: every staff route is scoped to the caller's business; customers only see their own records.
 - Errors: `{"error": {"code": str, "message": str, "details": any}}` with a matching HTTP status.
 - Access levels: **customer**; **staff** = support agent, manager or admin; **manager** = manager or admin; **admin**; **public**.
@@ -17,9 +18,10 @@ Generated from the running FastAPI app (interactive docs at `http://localhost:80
 
 | Method | Path | Access | Notes |
 | --- | --- | --- | --- |
-| POST | `/api/auth/login` | public |  |
+| POST | `/api/auth/login` | public | Staff must supply the six-digit authenticator code in otp. |
+| POST | `/api/auth/logout` | public | Revoke this device's session and expire its refresh cookie. |
 | GET | `/api/auth/me` | signed-in user |  |
-| POST | `/api/auth/refresh` | public |  |
+| POST | `/api/auth/refresh` | refresh cookie | Exchange the HttpOnly cookie for an access token and rotate the cookie. |
 | POST | `/api/auth/register` | public | Public registration creates CUSTOMER accounts only. Staff accounts are created by admins. |
 
 ## customer

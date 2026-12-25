@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import uuid
 from datetime import timedelta
-from typing import Any, Literal
+from typing import Any
 
 import bcrypt
 import jwt
 
 from app.core.config import get_settings
 from app.core.database import utcnow
-
-TokenType = Literal["access", "refresh"]
+from app.models import User
+from app.models.tenancy import AuthSession
 
 
 def hash_password(password: str) -> str:
@@ -26,25 +26,33 @@ def verify_password(password: str, hashed: str) -> bool:
         return False
 
 
-def create_token(user_id: str, business_id: str, role: str, token_type: TokenType) -> str:
+def account_allowed(user: User) -> bool:
+    return user.is_active and not reserved_demo_email(user.email)
+
+
+def reserved_demo_email(email: str) -> bool:
+    return get_settings().environment == "production" and email.lower().endswith(".demo")
+
+
+def create_access_token(user: User, session: AuthSession) -> str:
     s = get_settings()
     now = utcnow()
-    exp = now + (timedelta(minutes=s.access_token_minutes) if token_type == "access" else timedelta(days=s.refresh_token_days))
-    payload: dict[str, Any] = {
-        "sub": user_id,
-        "bid": business_id,
-        "role": role,
-        "type": token_type,
-        "iat": int(now.timestamp()),
-        "exp": int(exp.timestamp()),
+    payload = {
+        "sub": str(user.id),
+        "sid": str(session.id),
+        "bid": str(user.business_id),
+        "role": user.role.value,
+        "type": "access",
+        "iat": now,
+        "exp": now + timedelta(minutes=s.access_token_minutes),
         "jti": uuid.uuid4().hex,
     }
     return jwt.encode(payload, s.jwt_secret, algorithm=s.jwt_algorithm)
 
 
-def decode_token(token: str, expected_type: TokenType) -> dict[str, Any]:
+def decode_access_token(token: str) -> dict[str, Any]:
     s = get_settings()
-    payload: dict[str, Any] = jwt.decode(token, s.jwt_secret, algorithms=[s.jwt_algorithm])
-    if payload.get("type") != expected_type:
+    payload = jwt.decode(token, s.jwt_secret, algorithms=[s.jwt_algorithm], options={"require": ["sub", "sid", "exp"]})
+    if payload.get("type") != "access":
         raise jwt.InvalidTokenError("wrong token type")
     return payload

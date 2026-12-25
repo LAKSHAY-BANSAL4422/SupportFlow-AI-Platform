@@ -14,42 +14,64 @@ export class ApiError extends Error {
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
 
+const csrf = { 'X-SupportFlow-CSRF': '1' };
 let refreshing: Promise<boolean> | null = null;
 
-async function refresh(): Promise<boolean> {
-  const { refreshToken, setSession, logout } = useAuth.getState();
-  if (!refreshToken) return false;
-  refreshing ??= (async () => {
+export function refresh(): Promise<boolean> {
+  if (refreshing) return refreshing;
+  const before = useAuth.getState();
+  const rotate = async () => {
     try {
-      const r = await fetch(`${BASE}/api/auth/refresh`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: refreshToken }) });
+      const r = await fetch(`${BASE}/api/auth/refresh`, {
+        method: 'POST', credentials: 'include', headers: csrf,
+      });
       if (!r.ok) {
-        logout();
+        if (r.status === 401 && before === useAuth.getState()) before.logout();
         return false;
       }
-      const d = await r.json();
-      setSession(d.access_token, d.refresh_token ?? refreshToken);
+      const next = await r.json();
+      if (before !== useAuth.getState()) return false;
+      // Never replay a request under an account signed in from a different tab.
+      if (before.user && before.user.id !== next.user.id) {
+        before.logout();
+        return false;
+      }
+      before.setSession(next.access_token);
       return true;
     } catch {
       return false;
-    } finally {
-      setTimeout(() => (refreshing = null), 0);
     }
-  })();
+  };
+  // Serialize cookie rotations across tabs in browsers with Web Locks.
+  const pending = navigator.locks ? Promise.resolve(navigator.locks.request('supportflow-refresh', rotate)) : rotate();
+  refreshing = pending.finally(() => { refreshing = null; });
   return refreshing;
+}
+
+export async function endSession() {
+  await refreshing;
+  await post('/api/auth/logout');
+  useAuth.getState().logout();
 }
 
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}, retry = true): Promise<T> {
   const headers = new Headers(init.headers);
-  const token = useAuth.getState().accessToken;
+  const authPost = path.startsWith('/api/auth/') && init.method === 'POST';
+  if (authPost) headers.set('X-SupportFlow-CSRF', '1');
+  const { accessToken: token, user } = useAuth.getState();
   if (token) headers.set('Authorization', `Bearer ${token}`);
   let body = init.body;
   if (init.json !== undefined) {
     headers.set('Content-Type', 'application/json');
     body = JSON.stringify(init.json);
   }
-  const res = await fetch(`${BASE}${path}`, { ...init, headers, body });
-  if (res.status === 401 && retry && path !== '/api/auth/login' && (await refresh())) {
-    return api<T>(path, init, false);
+  const res = await fetch(`${BASE}${path}`, { ...init, headers, body, credentials: authPost ? 'include' : 'omit' });
+  if (res.status === 401 && retry && token && !authPost) {
+    const current = useAuth.getState();
+    // A delayed 401 may arrive after another request already rotated the cookie.
+    if (current.accessToken && current.user?.id === user?.id && (current.accessToken !== token || await refresh())) {
+      return api<T>(path, init, false);
+    }
   }
   const text = await res.text();
   const data = text ? safeJson(text) : null;

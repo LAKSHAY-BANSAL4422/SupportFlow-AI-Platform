@@ -22,10 +22,11 @@ def test_missing_and_garbage_tokens(client: TestClient) -> None:
 
 
 def test_refresh_token_cannot_be_used_as_access(client: TestClient) -> None:
-    r = client.post("/api/auth/login", json={"email": "agent@supportflow.demo", "password": "Demo@12345"})
-    refresh = r.json()["refresh_token"]
+    r = client.post("/api/auth/login", json={"email": "priya@customer.demo", "password": "Customer@123"})
+    assert "refresh_token" not in r.json()
+    refresh = r.cookies["sf_refresh"]
     assert client.get("/api/auth/me", headers={"Authorization": f"Bearer {refresh}"}).status_code == 401
-    r2 = client.post("/api/auth/refresh", json={"refresh_token": refresh})
+    r2 = client.post("/api/auth/refresh")
     assert r2.status_code == 200 and r2.json()["access_token"]
 
 
